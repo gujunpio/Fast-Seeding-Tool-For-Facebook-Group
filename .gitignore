@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Server local data & secrets (never commit API keys or DB)
+.data/
+.env
+.env.*
+*.key
+*.pem
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
