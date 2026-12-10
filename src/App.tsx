@@ -134,7 +134,16 @@ export function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <div className="brand-title">{vi.app.name}</div>
+          <div className="brand-header-row">
+            <img
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              className="brand-logo-icon"
+            />
+            <div className="brand-title">{vi.app.name}</div>
+          </div>
+          <div className="brand-tagline">{vi.app.tagline}</div>
           <div className="brand-subtitle">{vi.app.subtitle}</div>
 
           <div className="sidebar-user-card">
@@ -195,14 +204,20 @@ export function App() {
           )}
         </nav>
 
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className="nav-item sidebar-admin-btn"
-            onClick={handleLogout}
-          >
-            {vi.app.logoutButton}
-          </button>
+        <div className="sidebar-bottom">
+          <div className="sidebar-credit">
+            <div className="sidebar-credit-author">{vi.app.creditAuthor}</div>
+            <div className="sidebar-credit-contact">{vi.app.creditContact}</div>
+          </div>
+          <div className="sidebar-footer">
+            <button
+              type="button"
+              className="nav-item sidebar-admin-btn"
+              onClick={handleLogout}
+            >
+              {vi.app.logoutButton}
+            </button>
+          </div>
         </div>
       </aside>
 

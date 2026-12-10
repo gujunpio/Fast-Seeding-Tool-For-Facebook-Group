@@ -3,8 +3,11 @@
  */
 export const vi = {
   app: {
-    name: "Trợ lý đăng tin tuyển dụng",
+    name: "Fast Seeding For Facebook",
+    tagline: "Trợ lý đăng tin tuyển dụng",
     subtitle: "WebApp hỗ trợ tạo biến thể AI & đăng nhóm thủ công",
+    creditAuthor: "Phát triển bởi Đỗ Văn Minh Hiếu - MKT KOS",
+    creditContact: "Liên hệ đóng góp tại 0868 580 988",
     loading: "Đang tải dữ liệu...",
     roleAdmin: "Quản trị viên",
     roleMember: "Thành viên",
