@@ -34,9 +34,9 @@ export function seedDefaultWordReplacementsForUser(
       now,
     );
   }
-  db.prepare("UPDATE users SET word_library_seeded = 1 WHERE id = ?").run(
-    userId,
-  );
+  db.prepare(
+    "UPDATE users SET word_library_seeded = 1, word_library_v2_seeded = 1 WHERE id = ?",
+  ).run(userId);
 }
 
 export function openAppDatabase(dataDir: string): DatabaseSync {
@@ -69,6 +69,7 @@ export function openAppDatabase(dataDir: string): DatabaseSync {
       encrypted_api_key TEXT NOT NULL DEFAULT '',
       prompt_content TEXT NOT NULL DEFAULT '',
       word_library_seeded INTEGER NOT NULL DEFAULT 0 CHECK (word_library_seeded IN (0, 1)),
+      word_library_v2_seeded INTEGER NOT NULL DEFAULT 0 CHECK (word_library_v2_seeded IN (0, 1)),
       active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
       created_at TEXT NOT NULL
     );
@@ -138,6 +139,11 @@ export function openAppDatabase(dataDir: string): DatabaseSync {
   if (!hasColumn(db, "users", "word_library_seeded")) {
     db.exec(
       "ALTER TABLE users ADD COLUMN word_library_seeded INTEGER NOT NULL DEFAULT 0",
+    );
+  }
+  if (!hasColumn(db, "users", "word_library_v2_seeded")) {
+    db.exec(
+      "ALTER TABLE users ADD COLUMN word_library_v2_seeded INTEGER NOT NULL DEFAULT 0",
     );
   }
   if (!hasColumn(db, "word_replacements", "user_id")) {
@@ -221,7 +227,44 @@ export function openAppDatabase(dataDir: string): DatabaseSync {
         );
       }
     }
-    db.prepare("UPDATE users SET word_library_seeded = 1 WHERE id = ?").run(
+    db.prepare(
+      "UPDATE users SET word_library_seeded = 1, word_library_v2_seeded = 1 WHERE id = ?",
+    ).run(row.id);
+  }
+
+  // One-time v2 default additions ("Nóng", "Nhất") for already-seeded accounts
+  const unseededV2Users = db
+    .prepare("SELECT id FROM users WHERE word_library_v2_seeded = 0")
+    .all() as Array<{ id: string }>;
+
+  const v2Defaults = DEFAULT_WORD_REPLACEMENTS.filter(
+    (r) => r.originalWord === "Nóng" || r.originalWord === "Nhất",
+  );
+
+  for (const row of unseededV2Users) {
+    const existingWords = db
+      .prepare(
+        "SELECT lower(original_word) AS w FROM word_replacements WHERE user_id = ?",
+      )
+      .all(row.id) as Array<{ w: string }>;
+    const existingSet = new Set(existingWords.map((r) => r.w));
+    const now = new Date().toISOString();
+    const insert = db.prepare(
+      `INSERT INTO word_replacements (id, user_id, original_word, replacement_word, enabled, updated_at)
+       VALUES (?, ?, ?, ?, 1, ?)`,
+    );
+    for (const rule of v2Defaults) {
+      if (!existingSet.has(rule.originalWord.toLowerCase())) {
+        insert.run(
+          randomUUID(),
+          row.id,
+          rule.originalWord,
+          rule.replacementWord,
+          now,
+        );
+      }
+    }
+    db.prepare("UPDATE users SET word_library_v2_seeded = 1 WHERE id = ?").run(
       row.id,
     );
   }

@@ -11,6 +11,7 @@ export interface GenerateVariantsInput {
   level: CreativityLevel;
   prompt: string;
   temperature?: number;
+  includeEmoji?: boolean;
   wordReplacements?: ReadonlyArray<WordReplacementRule>;
 }
 

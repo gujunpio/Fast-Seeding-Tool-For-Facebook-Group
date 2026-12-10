@@ -223,6 +223,7 @@ export class GeminiProvider implements AiProvider {
       part: input.part,
       level: input.level,
       text: input.text,
+      includeEmoji: input.includeEmoji,
       wordReplacements: input.wordReplacements,
     });
 

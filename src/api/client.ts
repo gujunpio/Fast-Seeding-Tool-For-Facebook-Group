@@ -120,6 +120,7 @@ export const api = {
     parts: VariantPart[];
     count?: number;
     level: CreativityLevel;
+    emojiParts?: VariantPart[];
     regenerateVariantId?: string;
   }) =>
     apiRequest<Variant[]>("/api/ai/generate", {

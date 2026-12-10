@@ -33,7 +33,7 @@ export const vi = {
   nav: {
     ariaLabel: "Điều hướng chính",
     compose: "Soạn bài",
-    today: "Đăng hôm nay",
+    today: "Đăng bài",
     groups: "Nhóm",
     members: "Thành viên",
     prompts: "Prompt",
@@ -105,6 +105,7 @@ export const vi = {
     bodyHint: "Mức lương, phụ cấp, thời gian, địa điểm làm việc.",
     ctaLabel: "3. Kêu gọi hành động (CTA)",
     ctaHint: "Số điện thoại, cách thức liên hệ ứng tuyển.",
+    autoEmojiToggle: "Tự động icon bởi AI",
     toolbar: {
       ariaLabel: "Định dạng văn bản",
       h1: "H1",
@@ -143,13 +144,13 @@ export const vi = {
     cancelEditButton: "Hủy",
     regenerateButton: "Tạo lại",
     warningBadge: (n: number) => `Cảnh báo số liệu (${n})`,
-    combinerTitle: "Ghép tổ hợp biến thể",
+    combinerTitle: "Xem thử tổ hợp biến thể",
     combinerDesc:
-      'Bấm "Chọn ghép" trên từng hàng kéo ngang ở trên để xem và sao chép bài ghép thử, hoặc chuyển toàn bộ tổ hợp xoay vòng sang tab Đăng hôm nay.',
-    shuffleComboButton: "Đổi tổ hợp khác",
+      "Tất cả các biến thể đang bật \"Dùng xoay vòng\" ở 3 phần sẽ tự động ghép xoay vòng công bằng với nhau khi chuyển sang tab Đăng bài.",
+    shuffleComboButton: "Xem tổ hợp khác",
     copyComboButton: "Sao chép bài ghép này (giữ H1/H2/Đậm/Nghiêng)",
     goToTodayButton: (comboCount: number) =>
-      `Chuyển ${comboCount} tổ hợp sang Đăng hôm nay →`,
+      `Chuyển ${comboCount} tổ hợp sang Đăng bài →`,
     statusSaved: "Đã lưu chiến dịch.",
     statusGenerated: "Đã tạo xong biến thể AI cho các phần.",
     statusCopiedCombo:
@@ -158,7 +159,7 @@ export const vi = {
       `Phần "${label}" đang trống. Vui lòng nhập nội dung trước khi tạo biến thể.`,
   },
   today: {
-    title: "Đăng hôm nay",
+    title: "Đăng bài",
     description:
       "Xoay vòng các tổ hợp biến thể qua danh sách nhóm. Sao chép giữ nguyên H1, H2, chữ Đậm, Nghiêng và xuống dòng khít gọn.",
     campaignLabel: "Chiến dịch đang đăng",
@@ -185,8 +186,8 @@ export const vi = {
     shortcutsHint:
       "Phím tắt nhanh (tự tắt khi đang gõ vào ô nhập): Enter = Xong & mở nhóm kế • C = Sao chép bài • S = Bỏ qua",
     mediaTitle:
-      "Ảnh đính kèm (bấm vào ảnh để sao chép rồi Ctrl+V vào Facebook)",
-    addMediaButton: "+ Tải ảnh lên",
+      "Ảnh đính kèm (lưu 100% trên máy cá nhân, không tải lên máy chủ — bấm sao chép rồi Ctrl+V vào Facebook)",
+    addMediaButton: "+ Chọn ảnh từ máy",
     suggestedMedia: "Ít dùng nhất",
     copyImageButton: "Sao chép ảnh",
     deleteMediaButton: "Xóa",

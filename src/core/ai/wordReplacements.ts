@@ -9,6 +9,8 @@ export const DEFAULT_WORD_REPLACEMENTS: ReadonlyArray<WordReplacementRule> = [
   { originalWord: "Thu Nhập", replacementWord: "T.h.u n.h.ậ.p" },
   { originalWord: "Hồ Sơ", replacementWord: "H.ồ s.ơ" },
   { originalWord: "Tiền", replacementWord: "T.i.ề.n" },
+  { originalWord: "Nóng", replacementWord: "N.ó.n.g" },
+  { originalWord: "Nhất", replacementWord: "N.h.ấ.t" },
 ];
 
 function escapeRegExp(value: string): string {

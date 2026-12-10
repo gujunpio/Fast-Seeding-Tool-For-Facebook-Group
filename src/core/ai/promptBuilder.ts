@@ -53,12 +53,16 @@ export function validatePromptTemplate(content: string): PromptValidationResult 
   };
 }
 
+export const AUTO_EMOJI_PROMPT_RULE =
+  "- TỰ ĐỘNG THÊM ICON (EMOJI): Thêm 1 icon emoji phù hợp ngữ cảnh ở đầu tiêu đề hoặc đầu mỗi dòng / mỗi ý gạch đầu dòng để bài viết sinh động, nổi bật hơn (không chèn quá nhiều icon trên cùng một dòng).";
+
 export interface BuildPromptInput {
   template: string;
   count: number;
   part: VariantPart;
   level: CreativityLevel;
   text: string;
+  includeEmoji?: boolean;
   /** Kept for API compatibility; replacements are applied deterministically post-AI, not inside the prompt. */
   wordReplacements?: ReadonlyArray<WordReplacementRule>;
 }
@@ -66,7 +70,7 @@ export interface BuildPromptInput {
 /**
  * Renders the user prompt template with dynamic placeholders (including part-specific
  * formatting rules via {part_rule} so Hook/Body/CTA never bleed into each other)
- * and appends locked compliance rules.
+ * and appends locked compliance rules (plus optional emoji instruction).
  */
 export function buildFinalPrompt(input: BuildPromptInput): string {
   const rendered = input.template
@@ -76,7 +80,11 @@ export function buildFinalPrompt(input: BuildPromptInput): string {
     .replaceAll("{part_rule}", () => PART_FORMAT_RULES[input.part])
     .replaceAll("{text}", () => input.text);
 
-  return `${rendered.trim()}\n\nQuy tắc bắt buộc:\n${LOCKED_PROMPT_RULES}`;
+  const rulesBlock = input.includeEmoji
+    ? `${AUTO_EMOJI_PROMPT_RULE}\n${LOCKED_PROMPT_RULES}`
+    : LOCKED_PROMPT_RULES;
+
+  return `${rendered.trim()}\n\nQuy tắc bắt buộc:\n${rulesBlock}`;
 }
 
 export function buildPromptPreview(template: string): string {

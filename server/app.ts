@@ -555,6 +555,7 @@ export function createApp(options: CreateAppOptions) {
       parts: z.array(variantPartSchema).min(1),
       count: z.number().int().min(1).max(5).optional(),
       level: creativityLevelSchema.default("medium"),
+      emojiParts: z.array(variantPartSchema).optional(),
       regenerateVariantId: z.string().optional(),
     });
 
@@ -599,6 +600,7 @@ export function createApp(options: CreateAppOptions) {
     const provider = buildProvider(cfg.provider, apiKey, cfg.model);
     const wordRules = listEnabledWordRules(user.id);
     const userPrompt = user.prompt_content.trim() || DEFAULT_PROMPT_CONTENT;
+    const emojiPartSet = new Set<VariantPart>(parsed.data.emojiParts ?? []);
     const requestedCount = parsed.data.regenerateVariantId
       ? 1
       : (parsed.data.count ?? cfg.variant_count);
@@ -613,6 +615,7 @@ export function createApp(options: CreateAppOptions) {
           count: 1,
           level: parsed.data.level,
           prompt: userPrompt,
+          includeEmoji: emojiPartSet.has(part),
           wordReplacements: wordRules,
         });
         const first = sanitizeEditorHtml(generated[0] ?? "");
@@ -633,6 +636,7 @@ export function createApp(options: CreateAppOptions) {
             count: requestedCount,
             level: parsed.data.level,
             prompt: userPrompt,
+            includeEmoji: emojiPartSet.has(part),
             wordReplacements: wordRules,
           });
 

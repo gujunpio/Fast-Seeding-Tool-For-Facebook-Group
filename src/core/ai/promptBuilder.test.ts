@@ -68,6 +68,17 @@ describe("promptBuilder", () => {
     });
     expect(ctaPrompt).toContain("mọi số điện thoại");
     expect(ctaPrompt).toContain("TUYỆT ĐỐI KHÔNG tự thêm tiêu đề");
+    expect(ctaPrompt).not.toContain("TỰ ĐỘNG THÊM ICON");
+
+    const emojiPrompt = buildFinalPrompt({
+      template: DEFAULT_PROMPT_CONTENT,
+      count: 2,
+      part: "body",
+      level: "medium",
+      text: "<p>Lương 12 triệu</p>",
+      includeEmoji: true,
+    });
+    expect(emojiPrompt).toContain("TỰ ĐỘNG THÊM ICON (EMOJI)");
   });
 
   it("produces a preview with sample values and locked rules", () => {

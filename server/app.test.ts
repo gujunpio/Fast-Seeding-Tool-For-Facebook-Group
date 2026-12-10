@@ -105,7 +105,7 @@ describe("Team WebApp per-member auth & per-member API key routing", () => {
       }),
     });
 
-    // Admin has the 5 default word replacements seeded automatically
+    // Admin has the 7 default word replacements seeded automatically
     const adminWords = (await (
       await app.request("/api/word-replacements", { headers: adminHeaders })
     ).json()) as Array<{ originalWord: string }>;
@@ -115,6 +115,8 @@ describe("Team WebApp per-member auth & per-member API key routing", () => {
       "Thu Nhập",
       "Hồ Sơ",
       "Tiền",
+      "Nóng",
+      "Nhất",
     ]);
 
     // 3. Admin creates Member Lan (with her own key) and Member Minh (without key yet)
@@ -165,11 +167,11 @@ describe("Team WebApp per-member auth & per-member API key routing", () => {
       (await app.request("/api/admin/settings", { headers: lanHeaders })).status,
     ).toBe(403);
 
-    // Member Lan has her own Prompt and her own 5 default word replacements
+    // Member Lan has her own Prompt and her own 7 default word replacements
     const lanWords = (await (
       await app.request("/api/word-replacements", { headers: lanHeaders })
     ).json()) as Array<{ originalWord: string }>;
-    expect(lanWords).toHaveLength(5);
+    expect(lanWords).toHaveLength(7);
 
     const lanSavePrompt = await app.request("/api/prompt", {
       method: "PUT",
@@ -204,6 +206,7 @@ describe("Team WebApp per-member auth & per-member API key routing", () => {
         parts: ["body"],
         count: 1,
         level: "medium",
+        emojiParts: ["body"],
       }),
     });
     expect(lanGen.status).toBe(200);
@@ -213,13 +216,15 @@ describe("Team WebApp per-member auth & per-member API key routing", () => {
     }>;
     // Proof 1: Lan's AI call used LAN-KEY-111, NEVER ADMIN-KEY-000!
     expect(usedApiKeysInGenerate).toEqual(["LAN-KEY-111"]);
-    // Proof 2: Lan's custom personal prompt was used (and word replacements were NOT injected into prompt)
+    // Proof 2: Lan's custom personal prompt + auto-emoji rule for body were used (no word replacements in prompt)
     expect(sentPromptsInGenerate[0]).toContain("PROMPT_RIENG_CUA_LAN");
+    expect(sentPromptsInGenerate[0]).toContain("TỰ ĐỘNG THÊM ICON (EMOJI)");
     expect(sentPromptsInGenerate[0]).not.toContain("T.h.ư.ở.n.g");
-    // Proof 3: Post-AI deterministic text replacement disguised Thu nhập, thưởng, hồ sơ!
+    // Proof 3: Post-AI deterministic text replacement disguised Thu nhập, thưởng, nóng, hồ sơ!
     const aiVariant = lanVariants.find((v) => !v.isOriginal)!;
     expect(aiVariant.text).toContain("T.h.u n.h.ậ.p");
     expect(aiVariant.text).toContain("t.h.ư.ở.n.g");
+    expect(aiVariant.text).toContain("n.ó.n.g");
     expect(aiVariant.text).toContain("h.ồ s.ơ");
 
     // 5. Member Minh logs in without an assigned key -> blocked cleanly (does NOT touch Admin's key)

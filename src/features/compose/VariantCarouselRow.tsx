@@ -7,9 +7,7 @@ import { RichTextEditor } from "./RichTextEditor";
 interface VariantCarouselRowProps {
   part: VariantPart;
   variants: Variant[];
-  selectedVariantId: string | null;
   busy: boolean;
-  onSelectForCombine: (variantId: string) => void;
   onToggleApproved: (variant: Variant) => void;
   onSaveEdit: (variant: Variant, newHtml: string) => Promise<void>;
   onRegenerateOne: (variant: Variant) => Promise<void>;
@@ -19,9 +17,7 @@ interface VariantCarouselRowProps {
 export function VariantCarouselRow({
   part,
   variants,
-  selectedVariantId,
   busy,
-  onSelectForCombine,
   onToggleApproved,
   onSaveEdit,
   onRegenerateOne,
@@ -90,7 +86,6 @@ export function VariantCarouselRow({
         >
           {variants.map((variant, idx) => {
             if (!variant.isOriginal) aiCounter += 1;
-            const isSelected = variant.id === selectedVariantId;
             const isEditing = editingId === variant.id;
             const hasWarnings = variant.warnings.length > 0;
 
@@ -100,7 +95,7 @@ export function VariantCarouselRow({
                 role="group"
                 aria-roledescription="slide"
                 aria-label={`${idx + 1} / ${variants.length}`}
-                className={`carousel-card ${isSelected ? "carousel-card-selected" : ""} ${hasWarnings ? "variant-card-warning" : ""}`}
+                className={`carousel-card ${hasWarnings ? "variant-card-warning" : ""}`}
               >
                 <div className="variant-card-header">
                   <div className="badge-row">
@@ -199,23 +194,6 @@ export function VariantCarouselRow({
                         </button>
                       )}
                     </div>
-
-                    {isSelected ? (
-                      <span
-                        className="combine-status-badge combine-status-active"
-                        aria-live="polite"
-                      >
-                        ✓ {vi.compose.selectedForCombine}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="combine-status-badge combine-status-idle"
-                        onClick={() => onSelectForCombine(variant.id)}
-                      >
-                        {vi.compose.pickForCombine}
-                      </button>
-                    )}
                   </div>
                 )}
               </article>

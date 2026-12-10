@@ -943,6 +943,17 @@ input[aria-invalid="true"] {
   padding-block-end: 1px;
 }
 
+.part-editor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.part-emoji-toggle {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 .carousels-stack {
   display: flex;
   flex-direction: column;

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, copyRichPostToClipboard } from "../../api/client";
-import { isRichTextEmpty, sanitizeEditorHtml } from "../../core/ai/htmlSanitizer";
+import {
+  isRichTextEmpty,
+  sanitizeEditorHtml,
+} from "../../core/ai/htmlSanitizer";
 import {
   composeFinalHtml,
   generateRotatedVersions,
@@ -37,12 +40,15 @@ export function ComposePage({
   const [body, setBody] = useState("");
   const [cta, setCta] = useState("");
 
-  const [variants, setVariants] = useState<Variant[]>([]);
-  const [selectedIds, setSelectedIds] = useState<Record<VariantPart, string | null>>({
-    hook: null,
-    body: null,
-    cta: null,
+  // Per-part "Tự động icon bởi AI" toggle (default unchecked for all 3 parts)
+  const [emojiByPart, setEmojiByPart] = useState<Record<VariantPart, boolean>>({
+    hook: false,
+    body: false,
+    cta: false,
   });
+
+  const [variants, setVariants] = useState<Variant[]>([]);
+  const [previewComboIdx, setPreviewComboIdx] = useState(0);
 
   const [variantCount, setVariantCount] = useState(
     publicConfig?.variantCount ?? 4,
@@ -56,20 +62,6 @@ export function ComposePage({
 
   const skipAutosaveRef = useRef(true);
 
-  const syncSelectedIds = (loaded: Variant[]) => {
-    setSelectedIds((prev) => {
-      const next: Record<VariantPart, string | null> = { ...prev };
-      for (const part of ["hook", "body", "cta"] as const) {
-        const partList = loaded.filter((v) => v.part === part);
-        if (!next[part] || !partList.some((v) => v.id === next[part])) {
-          next[part] =
-            partList.find((v) => !v.isOriginal)?.id ?? partList[0]?.id ?? null;
-        }
-      }
-      return next;
-    });
-  };
-
   const loadCampaignDetails = async (campaign: Campaign) => {
     skipAutosaveRef.current = true;
     onSelectCampaignId(campaign.id);
@@ -79,7 +71,7 @@ export function ComposePage({
     setCta(campaign.cta);
     const loadedVariants = await api.listVariants(campaign.id);
     setVariants(loadedVariants);
-    syncSelectedIds(loadedVariants);
+    setPreviewComboIdx(0);
   };
 
   useEffect(() => {
@@ -183,6 +175,10 @@ export function ComposePage({
   const getEditorText = (part: VariantPart) =>
     part === "hook" ? hook : part === "body" ? body : cta;
 
+  const activeEmojiParts = (["hook", "body", "cta"] as const).filter(
+    (p) => emojiByPart[p],
+  );
+
   const handleGenerateParts = async (parts: VariantPart[]) => {
     if (!activeCampaignId) return;
     setBanner(null);
@@ -212,9 +208,10 @@ export function ComposePage({
         parts,
         count: variantCount,
         level: creativity,
+        emojiParts: activeEmojiParts,
       });
       setVariants(updatedVariants);
-      syncSelectedIds(updatedVariants);
+      setPreviewComboIdx(0);
       setBanner({ tone: "success", text: vi.compose.statusGenerated });
     } catch (err) {
       setBanner({
@@ -247,6 +244,7 @@ export function ComposePage({
         campaignId: activeCampaignId,
         parts: [variant.part],
         level: creativity,
+        emojiParts: activeEmojiParts,
         regenerateVariantId: variant.id,
       });
       setVariants(updated);
@@ -278,28 +276,16 @@ export function ComposePage({
   }, [variantsByPart]);
 
   const combinedPreviewHtml = useMemo(() => {
-    const pick = (part: VariantPart, fallback: string) => {
-      const id = selectedIds[part];
-      const found = variantsByPart[part].find((v) => v.id === id);
-      return found ? found.text : fallback;
-    };
-    return composeFinalHtml(
-      pick("hook", hook),
-      pick("body", body),
-      pick("cta", cta),
-    );
-  }, [selectedIds, variantsByPart, hook, body, cta]);
-
-  const handleShuffleCombination = () => {
-    const next: Record<VariantPart, string | null> = { ...selectedIds };
-    for (const part of ["hook", "body", "cta"] as const) {
-      const pool = variantsByPart[part];
-      if (pool.length <= 1) continue;
-      const others = pool.filter((v) => v.id !== selectedIds[part]);
-      const randomItem = others[Math.floor(Math.random() * others.length)];
-      if (randomItem) next[part] = randomItem.id;
+    if (rotatedCombinations.length > 0) {
+      const idx = previewComboIdx % rotatedCombinations.length;
+      return rotatedCombinations[idx]?.finalText ?? "";
     }
-    setSelectedIds(next);
+    return composeFinalHtml(hook, body, cta);
+  }, [rotatedCombinations, previewComboIdx, hook, body, cta]);
+
+  const handleNextPreviewCombo = () => {
+    if (rotatedCombinations.length <= 1) return;
+    setPreviewComboIdx((prev) => (prev + 1) % rotatedCombinations.length);
   };
 
   const handleCopyPreviewCombo = async () => {
@@ -314,6 +300,19 @@ export function ComposePage({
       });
     }
   };
+
+  const renderEmojiToggle = (part: VariantPart) => (
+    <label className="checkbox-option part-emoji-toggle">
+      <input
+        type="checkbox"
+        checked={emojiByPart[part]}
+        onChange={(e) =>
+          setEmojiByPart((prev) => ({ ...prev, [part]: e.target.checked }))
+        }
+      />
+      <span>{vi.compose.autoEmojiToggle}</span>
+    </label>
+  );
 
   if (loading) {
     return (
@@ -390,33 +389,46 @@ export function ComposePage({
         </div>
       </section>
 
-      {/* 3 Rich Text Editors */}
+      {/* 3 Rich Text Editors with per-part Auto AI Emoji toggle */}
       <section className="card">
-        <RichTextEditor
-          id="editor-hook"
-          label={vi.compose.hookLabel}
-          hint={vi.compose.hookHint}
-          value={hook}
-          onChange={setHook}
-        />
-        <RichTextEditor
-          id="editor-body"
-          label={vi.compose.bodyLabel}
-          hint={vi.compose.bodyHint}
-          value={body}
-          onChange={setBody}
-        />
-        <RichTextEditor
-          id="editor-cta"
-          label={vi.compose.ctaLabel}
-          hint={vi.compose.ctaHint}
-          value={cta}
-          onChange={setCta}
-        />
+        <div className="part-editor-group">
+          <RichTextEditor
+            id="editor-hook"
+            label={vi.compose.hookLabel}
+            hint={vi.compose.hookHint}
+            value={hook}
+            onChange={setHook}
+          />
+          {renderEmojiToggle("hook")}
+        </div>
+
+        <div className="part-editor-group">
+          <RichTextEditor
+            id="editor-body"
+            label={vi.compose.bodyLabel}
+            hint={vi.compose.bodyHint}
+            value={body}
+            onChange={setBody}
+          />
+          {renderEmojiToggle("body")}
+        </div>
+
+        <div className="part-editor-group">
+          <RichTextEditor
+            id="editor-cta"
+            label={vi.compose.ctaLabel}
+            hint={vi.compose.ctaHint}
+            value={cta}
+            onChange={setCta}
+          />
+          {renderEmojiToggle("cta")}
+        </div>
 
         <div className="inline-form">
           <div className="field">
-            <label htmlFor="compose-count">{vi.compose.variantCountLabel}</label>
+            <label htmlFor="compose-count">
+              {vi.compose.variantCountLabel}
+            </label>
             <input
               id="compose-count"
               type="number"
@@ -479,11 +491,7 @@ export function ComposePage({
               key={part}
               part={part}
               variants={variantsByPart[part]}
-              selectedVariantId={selectedIds[part]}
               busy={busyAi}
-              onSelectForCombine={(id) =>
-                setSelectedIds((prev) => ({ ...prev, [part]: id }))
-              }
               onToggleApproved={(v) => void handleToggleApproved(v)}
               onSaveEdit={handleSaveEditVariant}
               onRegenerateOne={handleRegenerateOne}
@@ -493,7 +501,7 @@ export function ComposePage({
         </div>
       </section>
 
-      {/* Interactive Variant Combiner */}
+      {/* Sample Combined Post Preview & Jump to Đăng bài */}
       {combinedPreviewHtml && (
         <section className="card" aria-labelledby="combiner-heading">
           <div className="section-toolbar">
@@ -502,11 +510,11 @@ export function ComposePage({
               <p className="muted">{vi.compose.combinerDesc}</p>
             </div>
             <div className="button-row">
-              {variants.length > 3 && (
+              {rotatedCombinations.length > 1 && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={handleShuffleCombination}
+                  onClick={handleNextPreviewCombo}
                 >
                   {vi.compose.shuffleComboButton}
                 </button>

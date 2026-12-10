@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, copyRichPostToClipboard } from "../../api/client";
 import {
-  api,
-  copyImageUrlToClipboard,
-  copyRichPostToClipboard,
-} from "../../api/client";
+  addLocalMediaFiles,
+  copyImageBlobToClipboard,
+  deleteLocalMedia,
+  listLocalMedia,
+  markLocalMediaUsed,
+  type LocalMediaAsset,
+} from "../../api/localMediaStore";
 import { sanitizeEditorHtml } from "../../core/ai/htmlSanitizer";
 import {
   composeFinalHtml,
@@ -12,7 +16,6 @@ import {
 import { vi } from "../../i18n/vi";
 import type {
   Campaign,
-  MediaAsset,
   PublicConfig,
   SimpleGroup,
   Variant,
@@ -100,6 +103,10 @@ function openFacebookGroupWindow(url: string, sideBySide: boolean): void {
   }
 }
 
+interface LocalMediaView extends LocalMediaAsset {
+  previewUrl: string;
+}
+
 export function TodayPage({
   publicConfig,
   activeCampaignId,
@@ -108,9 +115,33 @@ export function TodayPage({
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [groups, setGroups] = useState<SimpleGroup[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
-  const [mediaList, setMediaList] = useState<MediaAsset[]>([]);
+  const [mediaList, setMediaList] = useState<LocalMediaView[]>([]);
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
   const [useSideWindow, setUseSideWindow] = useState<boolean>(readSideWindowPref);
+  const objectUrlsRef = useRef<string[]>([]);
+
+  const replaceMediaWithObjectUrls = useCallback((items: LocalMediaAsset[]) => {
+    for (const oldUrl of objectUrlsRef.current) {
+      URL.revokeObjectURL(oldUrl);
+    }
+    const nextUrls: string[] = [];
+    const views: LocalMediaView[] = items.map((item) => {
+      const previewUrl = URL.createObjectURL(item.blob);
+      nextUrls.push(previewUrl);
+      return { ...item, previewUrl };
+    });
+    objectUrlsRef.current = nextUrls;
+    setMediaList(views);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      for (const oldUrl of objectUrlsRef.current) {
+        URL.revokeObjectURL(oldUrl);
+      }
+      objectUrlsRef.current = [];
+    };
+  }, []);
 
   // Unlimited by default (empty string = unlimited); user decides freely!
   const [limitInput, setLimitInput] = useState<string>(
@@ -125,20 +156,23 @@ export function TodayPage({
   const [banner, setBanner] = useState<BannerState>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadCampaignResources = useCallback(async (campaignId: string) => {
-    if (!campaignId) return;
-    const [loadedVariants, loadedMedia] = await Promise.all([
-      api.listVariants(campaignId),
-      api.listMedia(campaignId),
-    ]);
-    setVariants(loadedVariants);
-    setMediaList(loadedMedia);
-    setSelectedMediaId((prev) =>
-      prev && loadedMedia.some((m) => m.id === prev)
-        ? prev
-        : (loadedMedia[0]?.id ?? null),
-    );
-  }, []);
+  const loadCampaignResources = useCallback(
+    async (campaignId: string) => {
+      if (!campaignId) return;
+      const [loadedVariants, loadedMedia] = await Promise.all([
+        api.listVariants(campaignId),
+        listLocalMedia(campaignId),
+      ]);
+      setVariants(loadedVariants);
+      replaceMediaWithObjectUrls(loadedMedia);
+      setSelectedMediaId((prev) =>
+        prev && loadedMedia.some((m) => m.id === prev)
+          ? prev
+          : (loadedMedia[0]?.id ?? null),
+      );
+    },
+    [replaceMediaWithObjectUrls],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -256,9 +290,9 @@ export function TodayPage({
       setStepStatuses(nextStatuses);
 
       if (markAs === "done" && selectedMediaId) {
-        void api
-          .markMediaUsed(selectedMediaId)
-          .then(() => loadCampaignResources(activeCampaignId));
+        void markLocalMediaUsed(selectedMediaId).then(() =>
+          loadCampaignResources(activeCampaignId),
+        );
       }
 
       // Find next waiting group
@@ -357,8 +391,11 @@ export function TodayPage({
   const handleUploadMedia = async (files: FileList | null) => {
     if (!files || files.length === 0 || !activeCampaignId) return;
     try {
-      await api.uploadMedia(activeCampaignId, files);
+      await addLocalMediaFiles(activeCampaignId, files);
       await loadCampaignResources(activeCampaignId);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     } catch (err) {
       setBanner({
         tone: "error",
@@ -367,10 +404,10 @@ export function TodayPage({
     }
   };
 
-  const handleCopyImage = async (asset: MediaAsset) => {
+  const handleCopyImage = async (asset: LocalMediaView) => {
     setSelectedMediaId(asset.id);
     try {
-      await copyImageUrlToClipboard(asset.url);
+      await copyImageBlobToClipboard(asset.blob);
       setBanner({
         tone: "success",
         text: vi.today.statusCopiedImage(asset.fileName),
@@ -592,7 +629,7 @@ export function TodayPage({
                       >
                         <div className="media-thumb-box">
                           <img
-                            src={item.url}
+                            src={item.previewUrl}
                             alt={item.fileName}
                             className="media-thumb-img"
                           />
@@ -615,7 +652,7 @@ export function TodayPage({
                             type="button"
                             className="btn btn-secondary btn-sm"
                             onClick={async () => {
-                              await api.deleteMedia(item.id);
+                              await deleteLocalMedia(item.id);
                               await loadCampaignResources(activeCampaignId);
                             }}
                           >
