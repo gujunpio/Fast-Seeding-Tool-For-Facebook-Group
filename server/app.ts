@@ -1167,12 +1167,14 @@ export function createApp(options: CreateAppOptions) {
       providerQuery === "openrouter" || providerQuery === "gemini"
         ? providerQuery
         : cfg.provider;
+    const plainKey = getAdminProviderKey(cfg, activeProvider);
     return c.json({
       provider: activeProvider,
       model: cfg.model,
       variantCount: cfg.variant_count,
       dailyLimit: cfg.daily_limit ?? null,
-      apiKey: getAdminProviderKey(cfg, activeProvider),
+      hasApiKey: Boolean(plainKey),
+      apiKeyPreview: maskApiKey(plainKey),
     });
   });
 
@@ -1205,7 +1207,11 @@ export function createApp(options: CreateAppOptions) {
       );
       await provider.testConnection();
       const models = await provider.listModels();
-      return c.json({ connected: true, models });
+      return c.json({
+        connected: true,
+        models,
+        apiKeyPreview: maskApiKey(parsed.data.apiKey),
+      });
     } catch (err) {
       const mapped = translateAiError(err);
       return c.json(

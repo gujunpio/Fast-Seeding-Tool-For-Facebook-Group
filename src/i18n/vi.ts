@@ -108,7 +108,7 @@ export const vi = {
     bodyHint: "Mức lương, phụ cấp, thời gian, địa điểm làm việc.",
     ctaLabel: "3. Kêu gọi hành động (CTA)",
     ctaHint: "Số điện thoại, cách thức liên hệ ứng tuyển.",
-    autoEmojiToggle: "Tự động icon bởi AI",
+    autoEmojiToggle: "Tự động thêm icon bởi AI",
     toolbar: {
       ariaLabel: "Định dạng văn bản",
       h1: "H1",
@@ -262,7 +262,10 @@ export const vi = {
     providerOpenRouter: "OpenRouter",
     apiKeyLabel:
       "2. Khóa API của Admin (dùng tải danh sách model & khi Admin tạo bài)",
-    apiKeyPlaceholder: "Dán khóa API của Admin tại đây...",
+    apiKeyPlaceholder: "Dán khóa API mới của Admin tại đây...",
+    apiKeySavedBadge: (preview: string) =>
+      `Đã lưu an toàn khóa API: ${preview} (chỉ dán khóa mới nếu muốn thay đổi)`,
+    apiKeyMissingBadge: "Chưa lưu khóa API cho nhà cung cấp này",
     showKey: "Hiện khóa",
     hideKey: "Ẩn khóa",
     saveConnectKeyButton: "Lưu khóa API & Kết nối",
@@ -283,7 +286,7 @@ export const vi = {
     dailyLimitHint:
       "Mặc định là Không giới hạn — người thực hiện tự quyết định số bài muốn đăng. Nếu muốn gợi ý sẵn con số, bạn có thể điền vào đây sau.",
     newPasswordLabel: "Đổi mật khẩu Admin (để trống nếu giữ nguyên)",
-    newPasswordPlaceholder: "Tối thiểu 4 ký tự...",
+    newPasswordPlaceholder: "Tối thiểu 8 ký tự...",
     saveSettingsButton: "Lưu cài đặt hệ thống",
     statusSaved: "Đã lưu cài đặt hệ thống cho toàn team.",
   },

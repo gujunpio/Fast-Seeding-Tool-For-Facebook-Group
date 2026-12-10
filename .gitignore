@@ -3,6 +3,8 @@ node_modules/
 
 # Build output
 dist/
+dist-worker/
+.wrangler/
 
 # Server local data & secrets (never commit API keys or DB)
 .data/

@@ -8,7 +8,6 @@ import type {
   AuthUser,
   Campaign,
   CreativityLevel,
-  MediaAsset,
   MemberAccountSummary,
   PublicConfig,
   SimpleGroup,
@@ -145,28 +144,6 @@ export const api = {
   clearAllGroups: () =>
     apiRequest<{ ok: boolean }>("/api/groups", { method: "DELETE" }),
 
-  listMedia: (campaignId: string) =>
-    apiRequest<MediaAsset[]>(`/api/campaigns/${campaignId}/media`),
-
-  uploadMedia: (campaignId: string, files: FileList | File[]) => {
-    const form = new FormData();
-    for (const file of Array.from(files)) {
-      form.append("files", file);
-    }
-    return apiRequest<{ added: number }>(`/api/campaigns/${campaignId}/media`, {
-      method: "POST",
-      body: form,
-    });
-  },
-
-  markMediaUsed: (mediaId: string) =>
-    apiRequest<{ ok: boolean }>(`/api/media/${mediaId}/use`, {
-      method: "POST",
-    }),
-
-  deleteMedia: (mediaId: string) =>
-    apiRequest<{ ok: boolean }>(`/api/media/${mediaId}`, { method: "DELETE" }),
-
   // ==================== ADMIN: TEAM MEMBERS & PER-MEMBER API KEYS ====================
 
   listMembers: () => apiRequest<MemberAccountSummary[]>("/api/admin/members"),
@@ -209,10 +186,13 @@ export const api = {
     ),
 
   saveAdminApiKey: (provider: AiProviderKind, apiKey: string) =>
-    apiRequest<{ connected: boolean; models: string[] }>("/api/admin/api-key", {
-      method: "POST",
-      body: JSON.stringify({ provider, apiKey }),
-    }),
+    apiRequest<{ connected: boolean; models: string[]; apiKeyPreview: string }>(
+      "/api/admin/api-key",
+      {
+        method: "POST",
+        body: JSON.stringify({ provider, apiKey }),
+      },
+    ),
 
   loadAdminModels: (provider: AiProviderKind) =>
     apiRequest<{ models: string[] }>(`/api/admin/models?provider=${provider}`),

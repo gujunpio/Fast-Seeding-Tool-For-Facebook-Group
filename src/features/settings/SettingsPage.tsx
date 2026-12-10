@@ -12,6 +12,8 @@ type BannerState = { tone: "success" | "error"; text: string } | null;
 export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
   const [provider, setProvider] = useState<AiProviderKind>("gemini");
   const [apiKeyInput, setApiKeyInput] = useState("");
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [apiKeyPreview, setApiKeyPreview] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [model, setModel] = useState("");
   const [variantCount, setVariantCount] = useState(4);
@@ -46,10 +48,12 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
         setModel(s.model);
         setVariantCount(s.variantCount);
         setDailyLimitText(s.dailyLimit ? String(s.dailyLimit) : "");
-        setApiKeyInput(s.apiKey);
+        setHasApiKey(s.hasApiKey);
+        setApiKeyPreview(s.apiKeyPreview);
+        setApiKeyInput("");
         setLoading(false);
 
-        if (s.apiKey) {
+        if (s.hasApiKey) {
           await loadModelsSilently(s.provider);
         }
       } catch (err) {
@@ -73,11 +77,15 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
     setApiBanner(null);
     try {
       const s = await api.getAdminSettings(nextProvider);
-      setApiKeyInput(s.apiKey);
-      if (s.apiKey) {
+      setHasApiKey(s.hasApiKey);
+      setApiKeyPreview(s.apiKeyPreview);
+      setApiKeyInput("");
+      if (s.hasApiKey) {
         await loadModelsSilently(nextProvider);
       }
     } catch {
+      setHasApiKey(false);
+      setApiKeyPreview("");
       setApiKeyInput("");
     }
   };
@@ -96,6 +104,8 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
     try {
       const res = await api.saveAdminApiKey(provider, trimmed);
       setApiKeyInput(trimmed);
+      setHasApiKey(true);
+      setApiKeyPreview(res.apiKeyPreview);
       setDiscoveredModels(res.models);
       setApiBanner({
         tone: "success",
@@ -196,6 +206,15 @@ export function SettingsPage({ onConfigUpdated }: SettingsPageProps) {
 
           <div className="field">
             <label htmlFor="admin-api-key">{vi.settings.apiKeyLabel}</label>
+            <div className="badge-row">
+              <span
+                className={`pill ${hasApiKey ? "pill-success" : "pill-neutral"}`}
+              >
+                {hasApiKey
+                  ? vi.settings.apiKeySavedBadge(apiKeyPreview)
+                  : vi.settings.apiKeyMissingBadge}
+              </span>
+            </div>
             <div className="password-row">
               <input
                 id="admin-api-key"

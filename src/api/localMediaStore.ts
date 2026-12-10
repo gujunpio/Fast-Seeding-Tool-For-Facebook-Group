@@ -45,7 +45,10 @@ export async function listLocalMedia(
       const idx = tx.objectStore(STORE_NAME).index("by_campaign");
       const req = idx.getAll(IDBKeyRange.only(campaignId));
       req.onsuccess = () => {
-        const items = (req.result as LocalMediaAsset[]) ?? [];
+        const items = ((req.result as LocalMediaAsset[]) ?? []).filter(
+          (item) =>
+            item.mimeType?.startsWith("image/") && item.blob instanceof Blob,
+        );
         items.sort((a, b) =>
           a.useCount !== b.useCount
             ? a.useCount - b.useCount

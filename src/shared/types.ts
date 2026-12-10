@@ -43,7 +43,8 @@ export interface AdminSettings {
   model: string;
   variantCount: number;
   dailyLimit: number | null;
-  apiKey: string;
+  hasApiKey: boolean;
+  apiKeyPreview: string;
 }
 
 export interface Campaign {

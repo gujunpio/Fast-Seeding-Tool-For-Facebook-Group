@@ -18,5 +18,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["node", "vitest/globals"]
   },
-  "include": ["src", "server", "vite.config.ts"]
+  "include": ["src", "server", "worker", "vite.config.ts"]
 }
