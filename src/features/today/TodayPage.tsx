@@ -16,6 +16,8 @@ import {
 import { vi } from "../../i18n/vi";
 import type {
   Campaign,
+  GroupStepStatus,
+  PostingState,
   PublicConfig,
   SimpleGroup,
   Variant,
@@ -27,8 +29,42 @@ interface TodayPageProps {
   onSelectCampaignId: (id: string) => void;
 }
 
-type GroupStepStatus = "waiting" | "done" | "skipped";
 type BannerState = { tone: "success" | "error"; text: string } | null;
+
+const POSTING_STATE_PREFIX = "rpa_posting_state_v1_";
+
+function readLocalPostingState(campaignId: string): PostingState | null {
+  try {
+    const raw = localStorage.getItem(`${POSTING_STATE_PREFIX}${campaignId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PostingState;
+    if (parsed && typeof parsed === "object" && parsed.campaignId === campaignId) {
+      return parsed;
+    }
+  } catch {
+    // ignore corrupt cache
+  }
+  return null;
+}
+
+function writeLocalPostingState(state: PostingState): void {
+  try {
+    localStorage.setItem(
+      `${POSTING_STATE_PREFIX}${state.campaignId}`,
+      JSON.stringify(state),
+    );
+  } catch {
+    // ignore quota error
+  }
+}
+
+function clearLocalPostingState(campaignId: string): void {
+  try {
+    localStorage.removeItem(`${POSTING_STATE_PREFIX}${campaignId}`);
+  } catch {
+    // ignore
+  }
+}
 
 function shouldIgnoreShortcut(
   target: HTMLElement | null,
@@ -156,12 +192,110 @@ export function TodayPage({
   const [banner, setBanner] = useState<BannerState>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadCampaignResources = useCallback(
-    async (campaignId: string) => {
+  const applyRestoredState = useCallback(
+    (
+      savedState: PostingState | null,
+      allGroups: SimpleGroup[],
+    ) => {
+      const nextLimitStr = savedState?.limitCount
+        ? String(savedState.limitCount)
+        : publicConfig?.dailyLimit
+          ? String(publicConfig.dailyLimit)
+          : "";
+      setLimitInput(nextLimitStr);
+
+      if (!savedState) {
+        setStepStatuses({});
+        setCurrentIndex(0);
+        return;
+      }
+
+      const parsedLimit = Number.parseInt(nextLimitStr.trim(), 10);
+      const sliced =
+        !Number.isNaN(parsedLimit) && parsedLimit > 0
+          ? allGroups.slice(0, parsedLimit)
+          : allGroups;
+
+      setStepStatuses(savedState.stepStatuses ?? {});
+
+      let restoredIdx = 0;
+      if (savedState.currentGroupId) {
+        const byId = sliced.findIndex((g) => g.id === savedState.currentGroupId);
+        if (byId >= 0) {
+          restoredIdx = byId;
+        } else if (sliced.length > 0) {
+          restoredIdx = Math.min(
+            Math.max(0, savedState.currentIndex),
+            sliced.length - 1,
+          );
+        }
+      } else if (sliced.length > 0) {
+        restoredIdx = Math.min(
+          Math.max(0, savedState.currentIndex),
+          sliced.length - 1,
+        );
+      }
+      setCurrentIndex(restoredIdx);
+    },
+    [publicConfig?.dailyLimit],
+  );
+
+  const persistProgress = useCallback(
+    (
+      campaignId: string,
+      nextIndex: number,
+      nextStatuses: Record<string, GroupStepStatus>,
+      nextLimitText: string,
+      allGroups: SimpleGroup[],
+    ) => {
       if (!campaignId) return;
-      const [loadedVariants, loadedMedia] = await Promise.all([
+      const parsedLimit = Number.parseInt(nextLimitText.trim(), 10);
+      const limitCount =
+        !Number.isNaN(parsedLimit) && parsedLimit > 0 ? parsedLimit : null;
+      const sliced = limitCount ? allGroups.slice(0, limitCount) : allGroups;
+      const clampedIndex =
+        sliced.length > 0 ? Math.min(Math.max(0, nextIndex), sliced.length - 1) : 0;
+      const currentGroupId = sliced[clampedIndex]?.id ?? "";
+
+      const payload: PostingState = {
+        campaignId,
+        currentGroupId,
+        currentIndex: clampedIndex,
+        limitCount,
+        stepStatuses: nextStatuses,
+        updatedAt: new Date().toISOString(),
+      };
+      writeLocalPostingState(payload);
+      void api
+        .savePostingState(campaignId, {
+          currentGroupId,
+          currentIndex: clampedIndex,
+          limitCount,
+          stepStatuses: nextStatuses,
+        })
+        .catch(() => {
+          // Local cache already saved; ignore transient offline failure
+        });
+    },
+    [],
+  );
+
+  const loadCampaignResources = useCallback(
+    async (
+      campaignId: string,
+      allGroups?: SimpleGroup[],
+      preloadedState?: PostingState | null,
+    ) => {
+      if (!campaignId) return;
+      const [loadedVariants, loadedMedia, remoteState] = await Promise.all([
         api.listVariants(campaignId),
         listLocalMedia(campaignId),
+        preloadedState !== undefined
+          ? Promise.resolve(preloadedState)
+          : api
+              .getPostingState(campaignId)
+              .then((r) => r.state)
+              .catch(() => null),
       ]);
       setVariants(loadedVariants);
       replaceMediaWithObjectUrls(loadedMedia);
@@ -170,28 +304,44 @@ export function TodayPage({
           ? prev
           : (loadedMedia[0]?.id ?? null),
       );
+      if (allGroups) {
+        const chosen = remoteState ?? readLocalPostingState(campaignId);
+        applyRestoredState(chosen, allGroups);
+      }
     },
-    [replaceMediaWithObjectUrls],
+    [applyRestoredState, replaceMediaWithObjectUrls],
   );
 
   useEffect(() => {
     let mounted = true;
     (async () => {
       try {
-        const [loadedCampaigns, loadedGroups] = await Promise.all([
+        const [loadedCampaigns, loadedGroups, latestRes] = await Promise.all([
           api.listCampaigns(),
           api.listGroups(),
+          api.getLatestPostingState().catch(() => ({ state: null })),
         ]);
         if (!mounted) return;
         setCampaigns(loadedCampaigns);
         setGroups(loadedGroups);
+
+        const latestState = latestRes.state;
+        const explicitMatch = activeCampaignId
+          ? loadedCampaigns.find((c) => c.id === activeCampaignId)?.id
+          : undefined;
+        const latestMatch = latestState?.campaignId
+          ? loadedCampaigns.find((c) => c.id === latestState.campaignId)?.id
+          : undefined;
         const targetId =
-          loadedCampaigns.find((c) => c.id === activeCampaignId)?.id ??
-          loadedCampaigns[0]?.id ??
-          "";
+          explicitMatch ?? latestMatch ?? loadedCampaigns[0]?.id ?? "";
+
         if (targetId) {
           onSelectCampaignId(targetId);
-          await loadCampaignResources(targetId);
+          const preloaded =
+            latestState && latestState.campaignId === targetId
+              ? latestState
+              : undefined;
+          await loadCampaignResources(targetId, loadedGroups, preloaded);
         }
       } catch (err) {
         if (mounted) {
@@ -315,11 +465,13 @@ export function TodayPage({
       }
 
       if (nextIdx === -1) {
+        persistProgress(activeCampaignId, safeIndex, nextStatuses, limitInput, groups);
         setBanner({ tone: "success", text: vi.today.statusAllFinished });
         return;
       }
 
       setCurrentIndex(nextIdx);
+      persistProgress(activeCampaignId, nextIdx, nextStatuses, limitInput, groups);
       const nextGroup = visibleGroups[nextIdx]!;
       const nextHtml =
         combinations.length > 0
@@ -343,8 +495,11 @@ export function TodayPage({
       activeCampaignId,
       combinations,
       currentGroup,
+      groups,
       handleOpenGroup,
+      limitInput,
       loadCampaignResources,
+      persistProgress,
       safeIndex,
       selectedMediaId,
       stepStatuses,
@@ -455,8 +610,9 @@ export function TodayPage({
               id="today-campaign"
               value={activeCampaignId}
               onChange={(e) => {
-                onSelectCampaignId(e.target.value);
-                void loadCampaignResources(e.target.value);
+                const nextId = e.target.value;
+                onSelectCampaignId(nextId);
+                void loadCampaignResources(nextId, groups);
               }}
             >
               {campaigns.map((c) => (
@@ -474,7 +630,17 @@ export function TodayPage({
               type="number"
               min={1}
               value={limitInput}
-              onChange={(e) => setLimitInput(e.target.value)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setLimitInput(nextVal);
+                persistProgress(
+                  activeCampaignId,
+                  safeIndex,
+                  stepStatuses,
+                  nextVal,
+                  groups,
+                );
+              }}
               placeholder={vi.today.limitPlaceholder}
             />
           </div>
@@ -671,13 +837,17 @@ export function TodayPage({
           <section className="card">
             <div className="section-toolbar">
               <h2>{vi.today.groupQueueTitle}</h2>
-              {doneCount > 0 && (
+              {(doneCount > 0 || safeIndex > 0) && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => {
                     setStepStatuses({});
                     setCurrentIndex(0);
+                    if (activeCampaignId) {
+                      clearLocalPostingState(activeCampaignId);
+                      void api.resetPostingState(activeCampaignId).catch(() => {});
+                    }
                   }}
                 >
                   {vi.today.resetProgressButton}
@@ -697,7 +867,16 @@ export function TodayPage({
                     <button
                       type="button"
                       className="simple-group-select"
-                      onClick={() => setCurrentIndex(idx)}
+                      onClick={() => {
+                        setCurrentIndex(idx);
+                        persistProgress(
+                          activeCampaignId,
+                          idx,
+                          stepStatuses,
+                          limitInput,
+                          groups,
+                        );
+                      }}
                     >
                       <span className="group-index">#{idx + 1}</span>
                       <span className="simple-group-url">{group.url}</span>

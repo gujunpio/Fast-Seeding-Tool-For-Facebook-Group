@@ -10,12 +10,21 @@ import {
 } from "../../core/combine/combiner";
 import { vi } from "../../i18n/vi";
 import type {
+  AppliedReplacementItem,
   Campaign,
   CreativityLevel,
   PublicConfig,
   Variant,
   VariantPart,
 } from "../../shared/types";
+
+function formatReplacementSummary(items: AppliedReplacementItem[]): string {
+  return items
+    .map((r) =>
+      r.count > 1 ? `"${r.from}" → "${r.to}" (${r.count})` : `"${r.from}" → "${r.to}"`,
+    )
+    .join(", ");
+}
 import { RichTextEditor } from "./RichTextEditor";
 import { VariantCarouselRow } from "./VariantCarouselRow";
 
@@ -143,9 +152,24 @@ export function ComposePage({
         hook,
         body,
         cta,
+        applyReplacements: true,
       });
+      skipAutosaveRef.current = true;
+      setHook(saved.hook);
+      setBody(saved.body);
+      setCta(saved.cta);
       setCampaigns((prev) => prev.map((c) => (c.id === saved.id ? saved : c)));
-      setBanner({ tone: "success", text: vi.compose.statusSaved });
+
+      const replaced = saved.replacementsApplied ?? [];
+      setBanner({
+        tone: "success",
+        text:
+          replaced.length > 0
+            ? vi.compose.statusSavedWithReplacements(
+                formatReplacementSummary(replaced),
+              )
+            : vi.compose.statusSaved,
+      });
     } catch (err) {
       setBanner({
         tone: "error",
@@ -224,15 +248,24 @@ export function ComposePage({
   };
 
   const handleToggleApproved = async (variant: Variant) => {
-    const updated = await api.updateVariant(variant.id, {
+    const res = await api.updateVariant(variant.id, {
       approved: !variant.approved,
     });
-    setVariants(updated);
+    setVariants(res.variants);
   };
 
   const handleSaveEditVariant = async (variant: Variant, newHtml: string) => {
-    const updated = await api.updateVariant(variant.id, { text: newHtml });
-    setVariants(updated);
+    setBanner(null);
+    const res = await api.updateVariant(variant.id, { text: newHtml });
+    setVariants(res.variants);
+    if (res.replacementsApplied.length > 0) {
+      setBanner({
+        tone: "success",
+        text: vi.compose.statusVariantSavedWithReplacements(
+          formatReplacementSummary(res.replacementsApplied),
+        ),
+      });
+    }
   };
 
   const handleRegenerateOne = async (variant: Variant) => {

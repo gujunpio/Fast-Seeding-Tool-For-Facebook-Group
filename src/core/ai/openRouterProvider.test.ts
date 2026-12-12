@@ -89,7 +89,7 @@ describe("OpenRouterProvider", () => {
     });
 
     expect(result).toEqual([
-      "<p><strong>T.h.u N.h.ậ.p</strong> 12tr + t.h.ư.ở.n.g</p>",
+      "<p><strong>T.h.u n.h.ậ.p</strong> 12tr + t.h.ư.ở.n.g</p>",
     ]);
   });
 

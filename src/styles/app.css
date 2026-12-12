@@ -257,6 +257,9 @@ body,
 .sidebar-footer {
   padding-block-start: var(--spacing-md);
   border-block-start: 1px solid var(--color-hairline-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
 }
 
 .sidebar-admin-btn {
@@ -640,6 +643,40 @@ input[aria-invalid="true"] {
   font-size: 13px;
 }
 
+.btn-xs {
+  min-block-size: 26px;
+  padding-block: 2px;
+  padding-inline: 10px;
+  font-size: var(--text-caption-bold);
+}
+
+.meta-dialog {
+  inline-size: min(420px, 92dvi);
+  padding: var(--spacing-xl);
+  border: 1px solid var(--color-hairline-soft);
+  border-radius: var(--radius-xxl);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-modal);
+}
+
+.meta-dialog::backdrop {
+  background: rgba(10, 19, 23, 0.48);
+}
+
+.meta-dialog h2 {
+  margin: 0;
+  font-family: var(--font-subtitle-lg);
+  font-size: var(--text-subtitle-lg);
+  font-weight: var(--font-weight-subtitle-lg);
+  color: var(--color-ink-deep);
+}
+
+.dialog-actions {
+  justify-content: flex-end;
+  margin-block-start: var(--spacing-xs);
+}
+
 /* ==================== STATUS BANNERS & PILLS ==================== */
 
 .status-banner {
@@ -761,9 +798,21 @@ input[aria-invalid="true"] {
 .word-grid-header,
 .word-grid-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr) auto;
   gap: var(--spacing-xs);
   align-items: center;
+}
+
+.word-replacement-input-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.word-replacement-input-group input[type="text"] {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
 
 .word-grid-header {
@@ -1311,6 +1360,30 @@ input[aria-invalid="true"] {
   font-size: var(--text-caption-bold);
   color: var(--color-steel);
   font-family: ui-monospace, Consolas, monospace;
+}
+
+.member-password-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
+  margin-block-start: 2px;
+}
+
+.member-password-label {
+  font-size: var(--text-caption-bold);
+  font-weight: var(--font-weight-caption-bold);
+  color: var(--color-steel);
+}
+
+.member-password-value {
+  padding-block: 2px;
+  padding-inline: var(--spacing-xs);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-soft);
+  color: var(--color-ink-deep);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--text-caption-bold);
 }
 
 .member-edit-panel {

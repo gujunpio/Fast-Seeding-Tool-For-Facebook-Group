@@ -5,10 +5,13 @@ import {
 import type {
   AdminSettings,
   AiProviderKind,
+  AppliedReplacementItem,
   AuthUser,
   Campaign,
   CreativityLevel,
+  GroupStepStatus,
   MemberAccountSummary,
+  PostingState,
   PublicConfig,
   SimpleGroup,
   Variant,
@@ -83,6 +86,12 @@ export const api = {
 
   me: () => apiRequest<{ user: AuthUser }>("/api/auth/me"),
 
+  changePassword: (currentPassword: string, newPassword: string) =>
+    apiRequest<{ ok: boolean }>("/api/auth/password", {
+      method: "PUT",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
   getPublicConfig: () => apiRequest<PublicConfig>("/api/config/public"),
 
   listCampaigns: () => apiRequest<Campaign[]>("/api/campaigns"),
@@ -95,12 +104,21 @@ export const api = {
 
   saveCampaign: (
     id: string,
-    payload: { title: string; hook: string; body: string; cta: string },
+    payload: {
+      title: string;
+      hook: string;
+      body: string;
+      cta: string;
+      applyReplacements?: boolean;
+    },
   ) =>
-    apiRequest<Campaign>(`/api/campaigns/${id}`, {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    }),
+    apiRequest<Campaign & { replacementsApplied?: AppliedReplacementItem[] }>(
+      `/api/campaigns/${id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      },
+    ),
 
   listVariants: (campaignId: string) =>
     apiRequest<Variant[]>(`/api/campaigns/${campaignId}/variants`),
@@ -109,7 +127,10 @@ export const api = {
     variantId: string,
     payload: { text?: string; approved?: boolean },
   ) =>
-    apiRequest<Variant[]>(`/api/variants/${variantId}`, {
+    apiRequest<{
+      variants: Variant[];
+      replacementsApplied: AppliedReplacementItem[];
+    }>(`/api/variants/${variantId}`, {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
@@ -143,6 +164,33 @@ export const api = {
 
   clearAllGroups: () =>
     apiRequest<{ ok: boolean }>("/api/groups", { method: "DELETE" }),
+
+  getLatestPostingState: () =>
+    apiRequest<{ state: PostingState | null }>("/api/posting-state"),
+
+  getPostingState: (campaignId: string) =>
+    apiRequest<{ state: PostingState | null }>(
+      `/api/posting-state/${campaignId}`,
+    ),
+
+  savePostingState: (
+    campaignId: string,
+    payload: {
+      currentGroupId: string;
+      currentIndex: number;
+      limitCount: number | null;
+      stepStatuses: Record<string, GroupStepStatus>;
+    },
+  ) =>
+    apiRequest<{ state: PostingState }>(`/api/posting-state/${campaignId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  resetPostingState: (campaignId: string) =>
+    apiRequest<{ ok: boolean }>(`/api/posting-state/${campaignId}`, {
+      method: "DELETE",
+    }),
 
   // ==================== ADMIN: TEAM MEMBERS & PER-MEMBER API KEYS ====================
 

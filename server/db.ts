@@ -65,6 +65,7 @@ export function openAppDatabase(dataDir: string): DatabaseSync {
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
       display_name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
+      encrypted_password TEXT NOT NULL DEFAULT '',
       role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
       encrypted_api_key TEXT NOT NULL DEFAULT '',
       prompt_content TEXT NOT NULL DEFAULT '',
@@ -133,6 +134,11 @@ export function openAppDatabase(dataDir: string): DatabaseSync {
   `);
 
   // Safe migrations for existing databases created prior to per-user prompts & word library
+  if (!hasColumn(db, "users", "encrypted_password")) {
+    db.exec(
+      "ALTER TABLE users ADD COLUMN encrypted_password TEXT NOT NULL DEFAULT ''",
+    );
+  }
   if (!hasColumn(db, "users", "prompt_content")) {
     db.exec("ALTER TABLE users ADD COLUMN prompt_content TEXT NOT NULL DEFAULT ''");
   }

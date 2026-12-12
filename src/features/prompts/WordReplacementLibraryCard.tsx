@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../api/client";
+import { autoDotWord } from "../../core/ai/wordReplacements";
 import { vi } from "../../i18n/vi";
 import type { WordReplacement } from "../../shared/types";
 
@@ -40,6 +41,19 @@ export function WordReplacementLibraryCard({
         [field]: value,
       },
     }));
+  };
+
+  const handleAutoDotNew = () => {
+    const source = newOriginal.trim() || newReplacement.trim();
+    if (!source) return;
+    setNewReplacement(autoDotWord(source));
+  };
+
+  const handleAutoDotRow = (item: WordReplacement) => {
+    const draft = getDraft(item);
+    const source = draft.originalWord.trim() || draft.replacementWord.trim();
+    if (!source) return;
+    setDraftField(item, "replacementWord", autoDotWord(source));
   };
 
   const handleAdd = async (event: FormEvent) => {
@@ -133,13 +147,24 @@ export function WordReplacementLibraryCard({
             onChange={(e) => setNewOriginal(e.target.value)}
             placeholder={vi.prompts.originalPlaceholder}
           />
-          <input
-            type="text"
-            aria-label={vi.prompts.replacementCol}
-            value={newReplacement}
-            onChange={(e) => setNewReplacement(e.target.value)}
-            placeholder={vi.prompts.replacementPlaceholder}
-          />
+          <div className="word-replacement-input-group">
+            <input
+              type="text"
+              aria-label={vi.prompts.replacementCol}
+              value={newReplacement}
+              onChange={(e) => setNewReplacement(e.target.value)}
+              placeholder={vi.prompts.replacementPlaceholder}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              title={vi.prompts.autoDotTitle}
+              disabled={busy || (!newOriginal.trim() && !newReplacement.trim())}
+              onClick={handleAutoDotNew}
+            >
+              {vi.prompts.autoDotButton}
+            </button>
+          </div>
           <button
             type="submit"
             className="btn btn-primary"
@@ -172,14 +197,25 @@ export function WordReplacementLibraryCard({
                     setDraftField(item, "originalWord", e.target.value)
                   }
                 />
-                <input
-                  type="text"
-                  aria-label={vi.prompts.replacementCol}
-                  value={draft.replacementWord}
-                  onChange={(e) =>
-                    setDraftField(item, "replacementWord", e.target.value)
-                  }
-                />
+                <div className="word-replacement-input-group">
+                  <input
+                    type="text"
+                    aria-label={vi.prompts.replacementCol}
+                    value={draft.replacementWord}
+                    onChange={(e) =>
+                      setDraftField(item, "replacementWord", e.target.value)
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    title={vi.prompts.autoDotTitle}
+                    disabled={busy}
+                    onClick={() => handleAutoDotRow(item)}
+                  >
+                    {vi.prompts.autoDotShortButton}
+                  </button>
+                </div>
                 <div className="word-row-actions">
                   <input
                     type="checkbox"

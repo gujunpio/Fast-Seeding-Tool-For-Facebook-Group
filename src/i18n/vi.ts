@@ -12,6 +12,7 @@ export const vi = {
     roleAdmin: "Quản trị viên",
     roleMember: "Thành viên",
     adminSectionLabel: "Quản trị (Admin)",
+    changePasswordButton: "Đổi mật khẩu",
     logoutButton: "Đăng xuất",
     aiReadyBadge: (model: string) => `AI sẵn sàng: ${model}`,
     aiMissingKeyMember:
@@ -32,6 +33,18 @@ export const vi = {
     submitting: "Đang đăng nhập...",
     footerNote:
       "Mỗi thành viên sử dụng tài khoản và khóa API riêng do Admin cấp phát trên máy chủ.",
+    changePasswordTitle: "Đổi mật khẩu tài khoản",
+    currentPasswordLabel: "Mật khẩu hiện tại",
+    newPasswordLabel: "Mật khẩu mới",
+    newPasswordPlaceholder: "Tối thiểu 4 ký tự...",
+    confirmPasswordLabel: "Nhập lại mật khẩu mới",
+    confirmPasswordPlaceholder: "Nhập lại mật khẩu mới...",
+    changePasswordSubmit: "Lưu mật khẩu mới",
+    changePasswordSaving: "Đang cập nhật...",
+    changePasswordCancel: "Đóng",
+    changePasswordSuccess: "Đã đổi mật khẩu thành công!",
+    passwordMismatchError: "Mật khẩu nhập lại không khớp.",
+    passwordTooShortError: "Mật khẩu mới phải có tối thiểu 4 ký tự.",
   },
   nav: {
     ariaLabel: "Điều hướng chính",
@@ -68,6 +81,10 @@ export const vi = {
     statusLocked: "Đang tạm khóa",
     keyAssignedBadge: (preview: string) => `Khóa API riêng: ${preview}`,
     keyMissingBadge: "Chưa gán khóa API (không thể gọi AI)",
+    currentPasswordRowLabel: "Mật khẩu:",
+    showPasswordButton: "Hiện",
+    hidePasswordButton: "Ẩn",
+    passwordNotStored: "Chưa lưu bản xem (cập nhật 1 lần để hiển thị)",
     editButton: "Cập nhật khóa / Mật khẩu",
     closeEditButton: "Đóng",
     lockButton: "Tạm khóa",
@@ -155,6 +172,10 @@ export const vi = {
     goToTodayButton: (comboCount: number) =>
       `Chuyển ${comboCount} tổ hợp sang Đăng bài →`,
     statusSaved: "Đã lưu chiến dịch.",
+    statusSavedWithReplacements: (summary: string) =>
+      `Đã lưu chiến dịch và tự động thay thế các từ cần tránh: ${summary}.`,
+    statusVariantSavedWithReplacements: (summary: string) =>
+      `Đã lưu biến thể và tự động thay thế các từ cần tránh: ${summary}.`,
     statusGenerated: "Đã tạo xong biến thể AI cho các phần.",
     statusCopiedCombo:
       "Đã sao chép bài ghép (giữ đầy đủ H1, H2, in đậm, in nghiêng và không cách dòng thừa).",
@@ -246,7 +267,10 @@ export const vi = {
     replacementCol: "Chữ thay thế",
     actionsCol: "Thao tác",
     originalPlaceholder: "Ví dụ: Thưởng",
-    replacementPlaceholder: "Ví dụ: T.h.ư.ở.n.g",
+    replacementPlaceholder: "Ví dụ: T.h.ư.ở.n.g hoặc Th.ưởng",
+    autoDotButton: "Tự thêm dấu (.)",
+    autoDotShortButton: "Thêm (.)",
+    autoDotTitle: "Tự động chèn dấu chấm (.) vào giữa các ký tự",
     addWordButton: "Thêm từ",
     saveWordButton: "Lưu",
     deleteWordButton: "Xóa",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
   getSessionToken,
@@ -29,6 +29,52 @@ export function App() {
   const [activeScreen, setActiveScreen] = useState<ScreenId>("compose");
   const [activeCampaignId, setActiveCampaignId] = useState<string>("");
   const [publicConfig, setPublicConfig] = useState<PublicConfig | null>(null);
+
+  // Self-service password change dialog state
+  const pwDialogRef = useRef<HTMLDialogElement | null>(null);
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+
+  const openChangePasswordDialog = () => {
+    setCurrentPw("");
+    setNewPw("");
+    setConfirmPw("");
+    setPwError(null);
+    setPwSuccess(null);
+    pwDialogRef.current?.showModal();
+  };
+
+  const handleChangePassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setPwError(null);
+    setPwSuccess(null);
+
+    if (newPw.length < 4) {
+      setPwError(vi.auth.passwordTooShortError);
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwError(vi.auth.passwordMismatchError);
+      return;
+    }
+
+    setPwSaving(true);
+    try {
+      await api.changePassword(currentPw, newPw);
+      setCurrentPw("");
+      setNewPw("");
+      setConfirmPw("");
+      setPwSuccess(vi.auth.changePasswordSuccess);
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPwSaving(false);
+    }
+  };
 
   const handleLogout = useCallback(() => {
     setSessionToken(null);
@@ -213,6 +259,13 @@ export function App() {
             <button
               type="button"
               className="nav-item sidebar-admin-btn"
+              onClick={openChangePasswordDialog}
+            >
+              {vi.app.changePasswordButton}
+            </button>
+            <button
+              type="button"
+              className="nav-item sidebar-admin-btn"
               onClick={handleLogout}
             >
               {vi.app.logoutButton}
@@ -249,6 +302,85 @@ export function App() {
           <SettingsPage onConfigUpdated={refreshPublicConfig} />
         )}
       </main>
+
+      <dialog
+        ref={pwDialogRef}
+        className="meta-dialog"
+        aria-labelledby="change-pw-title"
+      >
+        <form className="stack" onSubmit={handleChangePassword} noValidate>
+          <h2 id="change-pw-title">{vi.auth.changePasswordTitle}</h2>
+          <div className="field">
+            <label htmlFor="self-current-pw">
+              {vi.auth.currentPasswordLabel}
+            </label>
+            <input
+              id="self-current-pw"
+              type="password"
+              value={currentPw}
+              onChange={(e) => setCurrentPw(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="self-new-pw">{vi.auth.newPasswordLabel}</label>
+            <input
+              id="self-new-pw"
+              type="password"
+              value={newPw}
+              onChange={(e) => setNewPw(e.target.value)}
+              placeholder={vi.auth.newPasswordPlaceholder}
+              autoComplete="new-password"
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="self-confirm-pw">
+              {vi.auth.confirmPasswordLabel}
+            </label>
+            <input
+              id="self-confirm-pw"
+              type="password"
+              value={confirmPw}
+              onChange={(e) => setConfirmPw(e.target.value)}
+              placeholder={vi.auth.confirmPasswordPlaceholder}
+              autoComplete="new-password"
+              required
+            />
+          </div>
+
+          {pwError && (
+            <div className="status-banner status-error" role="alert">
+              {pwError}
+            </div>
+          )}
+          {pwSuccess && (
+            <div className="status-banner status-success" role="status">
+              {pwSuccess}
+            </div>
+          )}
+
+          <div className="button-row dialog-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => pwDialogRef.current?.close()}
+            >
+              {vi.auth.changePasswordCancel}
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={pwSaving}
+            >
+              {pwSaving
+                ? vi.auth.changePasswordSaving
+                : vi.auth.changePasswordSubmit}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </div>
   );
 }

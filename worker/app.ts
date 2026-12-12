@@ -2,6 +2,8 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import {
   AiProviderError,
+  applyWordReplacementsToHtml,
+  applyWordReplacementsToHtmlWithReport,
   DEFAULT_PROMPT_CONTENT,
   DEFAULT_WORD_REPLACEMENTS,
   GeminiProvider,
@@ -9,6 +11,7 @@ import {
   sanitizeEditorHtml,
   validatePromptTemplate,
   type AiProvider,
+  type AppliedWordReplacement,
   type HttpFetchFn,
 } from "../src/core/ai";
 import { evaluatePartVariants } from "../src/core/factcheck";
@@ -21,7 +24,9 @@ import {
   type AiProviderKind,
   type AuthUser,
   type Campaign,
+  type GroupStepStatus,
   type MemberAccountSummary,
+  type PostingState,
   type PublicConfig,
   type SimpleGroup,
   type UserRole,
@@ -55,6 +60,7 @@ interface UserRow {
   username: string;
   display_name: string;
   password_hash: string;
+  encrypted_password: string;
   role: UserRole;
   encrypted_api_key: string;
   prompt_content: string;
@@ -494,21 +500,27 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
         return c.json(
           {
             error:
-              "Đăng nhập sai quá 5 lần. Tài khoản tạm khóa đăng nhập trong 15 phút để bảo vệ an toàn.",
+              "Đăng nhập sai quá 5 lần. Tạm khóa 15 phút — Liên hệ với admin Hiếu MKT Zalo sđt 0868 580 988 để cấp lại mật khẩu.",
           },
           429,
         );
       }
 
       return c.json(
-        { error: "Tên đăng nhập hoặc mật khẩu không đúng." },
+        {
+          error:
+            "Tên đăng nhập hoặc mật khẩu không đúng. Liên hệ với admin Hiếu MKT Zalo sđt 0868 580 988 để cấp lại mật khẩu.",
+        },
         401,
       );
     }
 
     if (user.active !== 1) {
       return c.json(
-        { error: "Tài khoản này đang bị tạm khóa. Vui lòng liên hệ Admin." },
+        {
+          error:
+            "Tài khoản này đang bị tạm khóa. Liên hệ với admin Hiếu MKT Zalo sđt 0868 580 988 để được hỗ trợ.",
+        },
         403,
       );
     }
@@ -568,6 +580,67 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
     const user = c.get("user");
     const cfg = await getConfigRow(c.env.DB);
     return c.json({ user: await toAuthUser(user, cfg, c.get("appSecret")) });
+  });
+
+  // Self-service password change (saves PBKDF2 hash + AES-256-GCM encrypted copy for Admin audit on member accounts)
+  app.put("/api/auth/password", async (c) => {
+    const user = c.get("user");
+    const schema = z.object({
+      currentPassword: z.string().min(1),
+      newPassword: z.string().min(4),
+    });
+    const parsed = schema.safeParse(await readJsonBody(c));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Vui lòng nhập mật khẩu hiện tại và mật khẩu mới (tối thiểu 4 ký tự)." },
+        400,
+      );
+    }
+
+    if (user.role === "admin" && parsed.data.newPassword.length < 8) {
+      return c.json(
+        { error: "Mật khẩu Admin mới phải có tối thiểu 8 ký tự." },
+        400,
+      );
+    }
+
+    const ok = await verifyPassword(
+      parsed.data.currentPassword,
+      user.password_hash,
+    );
+    if (!ok) {
+      return c.json(
+        {
+          error:
+            "Mật khẩu hiện tại không đúng. Liên hệ với admin Hiếu MKT Zalo sđt 0868 580 988 để cấp lại mật khẩu.",
+        },
+        400,
+      );
+    }
+
+    const appSecret = c.get("appSecret");
+    const [nextHash, nextEncryptedPw] = await Promise.all([
+      hashPassword(parsed.data.newPassword),
+      user.role === "member"
+        ? encryptSecret(parsed.data.newPassword, appSecret)
+        : Promise.resolve(""),
+    ]);
+
+    await c.env.DB.prepare(
+      "UPDATE users SET password_hash = ?, encrypted_password = ? WHERE id = ?",
+    )
+      .bind(nextHash, nextEncryptedPw, user.id)
+      .run();
+
+    if (user.role === "admin") {
+      await c.env.DB.prepare(
+        "UPDATE system_config SET admin_password_hash = ? WHERE id = 1",
+      )
+        .bind(nextHash)
+        .run();
+    }
+
+    return c.json({ ok: true });
   });
 
   // ==================== AUTHENTICATED MEMBER & ADMIN WORKSPACE ROUTES ====================
@@ -659,6 +732,21 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
     return c.json(created, 201);
   });
 
+  function mergeReplacementReports(
+    ...lists: ReadonlyArray<ReadonlyArray<AppliedWordReplacement>>
+  ): AppliedWordReplacement[] {
+    const merged = new Map<string, AppliedWordReplacement>();
+    for (const list of lists) {
+      for (const item of list) {
+        const key = `${item.from}\u0000${item.to}`;
+        const prev = merged.get(key);
+        if (prev) prev.count += item.count;
+        else merged.set(key, { ...item });
+      }
+    }
+    return Array.from(merged.values());
+  }
+
   app.put("/api/campaigns/:id", async (c) => {
     const ws = c.get("user").id;
     const id = c.req.param("id");
@@ -667,15 +755,33 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
       hook: z.string(),
       body: z.string(),
       cta: z.string(),
+      applyReplacements: z.boolean().optional(),
     });
     const parsed = schema.safeParse(await readJsonBody(c));
     if (!parsed.success) {
       return c.json({ error: "Dữ liệu chiến dịch không hợp lệ." }, 400);
     }
 
-    const cleanHook = sanitizeEditorHtml(parsed.data.hook);
-    const cleanBody = sanitizeEditorHtml(parsed.data.body);
-    const cleanCta = sanitizeEditorHtml(parsed.data.cta);
+    let cleanHook = sanitizeEditorHtml(parsed.data.hook);
+    let cleanBody = sanitizeEditorHtml(parsed.data.body);
+    let cleanCta = sanitizeEditorHtml(parsed.data.cta);
+    let replacementsApplied: AppliedWordReplacement[] = [];
+
+    if (parsed.data.applyReplacements) {
+      const rules = await listEnabledWordRules(c.env.DB, ws);
+      const rHook = applyWordReplacementsToHtmlWithReport(cleanHook, rules);
+      const rBody = applyWordReplacementsToHtmlWithReport(cleanBody, rules);
+      const rCta = applyWordReplacementsToHtmlWithReport(cleanCta, rules);
+      cleanHook = rHook.html;
+      cleanBody = rBody.html;
+      cleanCta = rCta.html;
+      replacementsApplied = mergeReplacementReports(
+        rHook.replacements,
+        rBody.replacements,
+        rCta.replacements,
+      );
+    }
+
     const now = new Date().toISOString();
 
     const res = await c.env.DB.prepare(
@@ -690,7 +796,9 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
       return c.json({ error: "Không tìm thấy chiến dịch." }, 404);
     }
 
-    const updated: Campaign = {
+    const updated: Campaign & {
+      replacementsApplied: AppliedWordReplacement[];
+    } = {
       id,
       workspaceId: ws,
       title: parsed.data.title,
@@ -698,6 +806,7 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
       body: cleanBody,
       cta: cleanCta,
       updatedAt: now,
+      replacementsApplied,
     };
     return c.json(updated);
   });
@@ -742,10 +851,19 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
         .run();
     }
 
+    let replacementsApplied: AppliedWordReplacement[] = [];
+
     if (typeof body.text === "string") {
-      const clean = sanitizeEditorHtml(body.text);
+      const sanitized = sanitizeEditorHtml(body.text);
+      const wordRules = await listEnabledWordRules(c.env.DB, ws);
+      const applied = applyWordReplacementsToHtmlWithReport(
+        sanitized,
+        wordRules,
+      );
+      replacementsApplied = applied.replacements;
+
       await c.env.DB.prepare("UPDATE variants SET text = ? WHERE id = ?")
-        .bind(clean, variantId)
+        .bind(applied.html, variantId)
         .run();
 
       const campaignRow = await c.env.DB.prepare(
@@ -759,7 +877,8 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
       }
     }
 
-    return c.json(await listVariantsForCampaign(c.env.DB, campaignId));
+    const variants = await listVariantsForCampaign(c.env.DB, campaignId);
+    return c.json({ variants, replacementsApplied });
   });
 
   // Per-user API Key AI Generation Proxy
@@ -861,12 +980,16 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
             wordReplacements: wordRules,
           });
 
+          const originalWithReplacements = applyWordReplacementsToHtml(
+            sourceHtml,
+            wordRules,
+          );
           const draftItems: Variant[] = [
             {
               id: crypto.randomUUID(),
               campaignId: parsed.data.campaignId,
               part,
-              text: sourceHtml,
+              text: originalWithReplacements,
               isOriginal: true,
               approved: true,
               warnings: [],
@@ -1005,6 +1128,124 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
     return c.json({ ok: true });
   });
 
+  // ---- Persistent Posting Progress State (per-user, per-campaign on D1) ----
+
+  function parsePostingStateRow(
+    row: Record<string, unknown> | null,
+  ): PostingState | null {
+    if (!row) return null;
+    let stepStatuses: Record<string, GroupStepStatus> = {};
+    try {
+      const parsed = JSON.parse(String(row.step_statuses_json ?? "{}"));
+      if (parsed && typeof parsed === "object") {
+        stepStatuses = parsed as Record<string, GroupStepStatus>;
+      }
+    } catch {
+      stepStatuses = {};
+    }
+    return {
+      campaignId: String(row.campaign_id),
+      currentGroupId: String(row.current_group_id ?? ""),
+      currentIndex: Number(row.current_index ?? 0),
+      limitCount:
+        row.limit_count === null || row.limit_count === undefined
+          ? null
+          : Number(row.limit_count),
+      stepStatuses,
+      updatedAt: String(row.updated_at ?? ""),
+    };
+  }
+
+  app.get("/api/posting-state", async (c) => {
+    const userId = c.get("user").id;
+    const row = await c.env.DB.prepare(
+      `SELECT campaign_id, current_group_id, current_index, limit_count, step_statuses_json, updated_at
+       FROM posting_states
+       WHERE user_id = ?
+       ORDER BY updated_at DESC
+       LIMIT 1`,
+    )
+      .bind(userId)
+      .first<Record<string, unknown>>();
+    return c.json({ state: parsePostingStateRow(row) });
+  });
+
+  app.get("/api/posting-state/:campaignId", async (c) => {
+    const userId = c.get("user").id;
+    const campaignId = c.req.param("campaignId");
+    const row = await c.env.DB.prepare(
+      `SELECT campaign_id, current_group_id, current_index, limit_count, step_statuses_json, updated_at
+       FROM posting_states
+       WHERE user_id = ? AND campaign_id = ?`,
+    )
+      .bind(userId, campaignId)
+      .first<Record<string, unknown>>();
+    return c.json({ state: parsePostingStateRow(row) });
+  });
+
+  app.put("/api/posting-state/:campaignId", async (c) => {
+    const userId = c.get("user").id;
+    const campaignId = c.req.param("campaignId");
+    const schema = z.object({
+      currentGroupId: z.string().default(""),
+      currentIndex: z.number().int().min(0).default(0),
+      limitCount: z.number().int().min(1).nullable().optional(),
+      stepStatuses: z
+        .record(z.string(), z.enum(["waiting", "done", "skipped"]))
+        .default({}),
+    });
+    const parsed = schema.safeParse(await readJsonBody(c));
+    if (!parsed.success) {
+      return c.json({ error: "Dữ liệu trạng thái đăng bài không hợp lệ." }, 400);
+    }
+
+    const now = new Date().toISOString();
+    const limitCount = parsed.data.limitCount ?? null;
+    await c.env.DB.prepare(
+      `INSERT INTO posting_states (
+         user_id, campaign_id, current_group_id, current_index, limit_count, step_statuses_json, updated_at
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, campaign_id) DO UPDATE SET
+         current_group_id = excluded.current_group_id,
+         current_index = excluded.current_index,
+         limit_count = excluded.limit_count,
+         step_statuses_json = excluded.step_statuses_json,
+         updated_at = excluded.updated_at`,
+    )
+      .bind(
+        userId,
+        campaignId,
+        parsed.data.currentGroupId,
+        parsed.data.currentIndex,
+        limitCount,
+        JSON.stringify(parsed.data.stepStatuses),
+        now,
+      )
+      .run();
+
+    const state: PostingState = {
+      campaignId,
+      currentGroupId: parsed.data.currentGroupId,
+      currentIndex: parsed.data.currentIndex,
+      limitCount,
+      stepStatuses: parsed.data.stepStatuses,
+      updatedAt: now,
+    };
+    return c.json({ state });
+  });
+
+  app.delete("/api/posting-state/:campaignId", async (c) => {
+    const userId = c.get("user").id;
+    const campaignId = c.req.param("campaignId");
+    await c.env.DB.prepare(
+      "DELETE FROM posting_states WHERE user_id = ? AND campaign_id = ?",
+    )
+      .bind(userId, campaignId)
+      .run();
+    return c.json({ ok: true });
+  });
+
   // ---- Per-Account Personal Prompt & Word Replacement Library (Admin & All Members) ----
 
   app.get("/api/prompt", (c) => {
@@ -1075,10 +1316,38 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
         400,
       );
     }
+    const normalizedOriginal = parsed.data.originalWord
+      .normalize("NFC")
+      .trim()
+      .replace(/\s+/g, " ");
+    const normalizedReplacement = parsed.data.replacementWord
+      .normalize("NFC")
+      .trim();
+
+    const { results: existingWords } = await c.env.DB.prepare(
+      "SELECT original_word FROM word_replacements WHERE user_id = ?",
+    )
+      .bind(user.id)
+      .all<{ original_word: string }>();
+    const lowerTarget = normalizedOriginal.toLocaleLowerCase("vi-VN");
+    const dup = existingWords.some(
+      (r) =>
+        r.original_word.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("vi-VN") ===
+        lowerTarget,
+    );
+    if (dup) {
+      return c.json(
+        {
+          error: `Từ "${normalizedOriginal}" đã có trong thư viện (hệ thống tự nhận diện cả chữ HOA và chữ thường nên không cần thêm lặp lại).`,
+        },
+        409,
+      );
+    }
+
     const item: WordReplacement = {
       id: crypto.randomUUID(),
-      originalWord: parsed.data.originalWord,
-      replacementWord: parsed.data.replacementWord,
+      originalWord: normalizedOriginal,
+      replacementWord: normalizedReplacement,
       enabled: true,
       updatedAt: new Date().toISOString(),
     };
@@ -1162,7 +1431,10 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
     row: UserRow,
     appSecret: string,
   ): Promise<MemberAccountSummary> {
-    const plainKey = await decryptSecret(row.encrypted_api_key, appSecret);
+    const [plainKey, plainPassword] = await Promise.all([
+      decryptSecret(row.encrypted_api_key, appSecret),
+      decryptSecret(row.encrypted_password ?? "", appSecret),
+    ]);
     return {
       id: row.id,
       username: row.username,
@@ -1170,6 +1442,7 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
       active: row.active === 1,
       hasApiKey: Boolean(plainKey),
       apiKeyPreview: maskApiKey(plainKey),
+      password: plainPassword,
       createdAt: row.created_at,
     };
   }
@@ -1235,23 +1508,25 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const appSecret = c.get("appSecret");
-    const [pwHash, encryptedKey] = await Promise.all([
+    const [pwHash, encryptedPw, encryptedKey] = await Promise.all([
       hashPassword(parsed.data.password),
+      encryptSecret(parsed.data.password, appSecret),
       rawKey ? encryptSecret(rawKey, appSecret) : Promise.resolve(""),
     ]);
 
     await c.env.DB.prepare(
       `INSERT INTO users (
-         id, username, display_name, password_hash, role, encrypted_api_key,
+         id, username, display_name, password_hash, encrypted_password, role, encrypted_api_key,
          prompt_content, word_library_seeded, word_library_v2_seeded, active, created_at
        )
-       VALUES (?, ?, ?, ?, 'member', ?, ?, 0, 0, 1, ?)`,
+       VALUES (?, ?, ?, ?, ?, 'member', ?, ?, 0, 0, 1, ?)`,
     )
       .bind(
         id,
         parsed.data.username,
         parsed.data.displayName,
         pwHash,
+        encryptedPw,
         encryptedKey,
         DEFAULT_PROMPT_CONTENT,
         now,
@@ -1312,17 +1587,28 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
           ? 1
           : 0
         : existing.active;
-    const nextPwHash =
-      parsed.data.newPassword && parsed.data.newPassword.length >= 4
-        ? await hashPassword(parsed.data.newPassword)
-        : existing.password_hash;
+    const hasNewPw =
+      Boolean(parsed.data.newPassword) && parsed.data.newPassword!.length >= 4;
+    const nextPwHash = hasNewPw
+      ? await hashPassword(parsed.data.newPassword!)
+      : existing.password_hash;
+    const nextEncryptedPw = hasNewPw
+      ? await encryptSecret(parsed.data.newPassword!, appSecret)
+      : (existing.encrypted_password ?? "");
 
     await c.env.DB.prepare(
       `UPDATE users
-       SET display_name = ?, password_hash = ?, encrypted_api_key = ?, active = ?
+       SET display_name = ?, password_hash = ?, encrypted_password = ?, encrypted_api_key = ?, active = ?
        WHERE id = ?`,
     )
-      .bind(nextDisplayName, nextPwHash, nextEncryptedKey, nextActive, id)
+      .bind(
+        nextDisplayName,
+        nextPwHash,
+        nextEncryptedPw,
+        nextEncryptedKey,
+        nextActive,
+        id,
+      )
       .run();
 
     const updated = await c.env.DB.prepare("SELECT * FROM users WHERE id = ?")
@@ -1336,6 +1622,7 @@ export function createWorkerApp(options: CreateWorkerAppOptions = {}) {
     await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM campaigns WHERE workspace_id = ?").bind(id),
       c.env.DB.prepare("DELETE FROM groups WHERE workspace_id = ?").bind(id),
+      c.env.DB.prepare("DELETE FROM posting_states WHERE user_id = ?").bind(id),
       c.env.DB.prepare("DELETE FROM word_replacements WHERE user_id = ?").bind(
         id,
       ),

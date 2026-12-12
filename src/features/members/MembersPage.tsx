@@ -29,6 +29,13 @@ export function MembersPage({ publicConfig }: MembersPageProps) {
   const [showEditKey, setShowEditKey] = useState(false);
   const [editPassword, setEditPassword] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [visiblePasswordIds, setVisiblePasswordIds] = useState<
+    Record<string, boolean>
+  >({});
+
+  const togglePasswordVisibility = (memberId: string) => {
+    setVisiblePasswordIds((prev) => ({ ...prev, [memberId]: !prev[memberId] }));
+  };
 
   const loadMembers = useCallback(async () => {
     try {
@@ -335,6 +342,33 @@ export function MembersPage({ publicConfig }: MembersPageProps) {
                             ? vi.members.keyAssignedBadge(member.apiKeyPreview)
                             : vi.members.keyMissingBadge}
                         </span>
+                      </div>
+                      <div className="member-password-row">
+                        <span className="member-password-label">
+                          {vi.members.currentPasswordRowLabel}
+                        </span>
+                        {member.password ? (
+                          <>
+                            <code className="member-password-value">
+                              {visiblePasswordIds[member.id]
+                                ? member.password
+                                : "••••••••"}
+                            </code>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              onClick={() => togglePasswordVisibility(member.id)}
+                            >
+                              {visiblePasswordIds[member.id]
+                                ? vi.members.hidePasswordButton
+                                : vi.members.showPasswordButton}
+                            </button>
+                          </>
+                        ) : (
+                          <span className="hint">
+                            {vi.members.passwordNotStored}
+                          </span>
+                        )}
                       </div>
                     </div>
 

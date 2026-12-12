@@ -66,6 +66,7 @@ interface UserRow {
   username: string;
   display_name: string;
   password_hash: string;
+  encrypted_password: string;
   role: UserRole;
   encrypted_api_key: string;
   prompt_content: string;
@@ -297,7 +298,10 @@ export function createApp(options: CreateAppOptions) {
 
     if (!user || !verifyPassword(password, user.password_hash)) {
       return c.json(
-        { error: "Tên đăng nhập hoặc mật khẩu không đúng." },
+        {
+          error:
+            "Tên đăng nhập hoặc mật khẩu không đúng. Liên hệ với admin Hiếu MKT Zalo sđt 0868 580 988 để cấp lại mật khẩu.",
+        },
         401,
       );
     }
@@ -1000,6 +1004,7 @@ export function createApp(options: CreateAppOptions) {
 
   function toMemberSummary(row: UserRow): MemberAccountSummary {
     const plainKey = decryptSecret(row.encrypted_api_key, masterKey);
+    const plainPassword = decryptSecret(row.encrypted_password ?? "", masterKey);
     return {
       id: row.id,
       username: row.username,
@@ -1007,6 +1012,7 @@ export function createApp(options: CreateAppOptions) {
       active: row.active === 1,
       hasApiKey: Boolean(plainKey),
       apiKeyPreview: maskApiKey(plainKey),
+      password: plainPassword,
       createdAt: row.created_at,
     };
   }
@@ -1068,15 +1074,17 @@ export function createApp(options: CreateAppOptions) {
     const id = randomUUID();
     const now = new Date().toISOString();
     const encryptedKey = rawKey ? encryptSecret(rawKey, masterKey) : "";
+    const encryptedPw = encryptSecret(parsed.data.password, masterKey);
 
     db.prepare(
-      `INSERT INTO users (id, username, display_name, password_hash, role, encrypted_api_key, prompt_content, word_library_seeded, active, created_at)
-       VALUES (?, ?, ?, ?, 'member', ?, ?, 0, 1, ?)`,
+      `INSERT INTO users (id, username, display_name, password_hash, encrypted_password, role, encrypted_api_key, prompt_content, word_library_seeded, active, created_at)
+       VALUES (?, ?, ?, ?, ?, 'member', ?, ?, 0, 1, ?)`,
     ).run(
       id,
       parsed.data.username,
       parsed.data.displayName,
       hashPassword(parsed.data.password),
+      encryptedPw,
       encryptedKey,
       DEFAULT_PROMPT_CONTENT,
       now,
@@ -1132,16 +1140,27 @@ export function createApp(options: CreateAppOptions) {
           ? 1
           : 0
         : existing.active;
-    const nextPwHash =
-      parsed.data.newPassword && parsed.data.newPassword.length >= 4
-        ? hashPassword(parsed.data.newPassword)
-        : existing.password_hash;
+    const hasNewPw =
+      Boolean(parsed.data.newPassword) && parsed.data.newPassword!.length >= 4;
+    const nextPwHash = hasNewPw
+      ? hashPassword(parsed.data.newPassword!)
+      : existing.password_hash;
+    const nextEncryptedPw = hasNewPw
+      ? encryptSecret(parsed.data.newPassword!, masterKey)
+      : (existing.encrypted_password ?? "");
 
     db.prepare(
       `UPDATE users
-       SET display_name = ?, password_hash = ?, encrypted_api_key = ?, active = ?
+       SET display_name = ?, password_hash = ?, encrypted_password = ?, encrypted_api_key = ?, active = ?
        WHERE id = ?`,
-    ).run(nextDisplayName, nextPwHash, nextEncryptedKey, nextActive, id);
+    ).run(
+      nextDisplayName,
+      nextPwHash,
+      nextEncryptedPw,
+      nextEncryptedKey,
+      nextActive,
+      id,
+    );
 
     const updated = db
       .prepare("SELECT * FROM users WHERE id = ?")

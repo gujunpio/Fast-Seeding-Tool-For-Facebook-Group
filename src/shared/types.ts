@@ -27,6 +27,7 @@ export interface MemberAccountSummary {
   active: boolean;
   hasApiKey: boolean;
   apiKeyPreview: string; // Masked preview like "sk-or-...9a2f" for Admin verification
+  password: string; // Decrypted for Admin inspection only (stored AES-256-GCM encrypted in D1)
   createdAt: string;
 }
 
@@ -90,4 +91,21 @@ export interface MediaAsset {
   mimeType: string;
   useCount: number;
   url: string;
+}
+
+export interface AppliedReplacementItem {
+  from: string;
+  to: string;
+  count: number;
+}
+
+export type GroupStepStatus = "waiting" | "done" | "skipped";
+
+export interface PostingState {
+  campaignId: string;
+  currentGroupId: string;
+  currentIndex: number;
+  limitCount: number | null;
+  stepStatuses: Record<string, GroupStepStatus>;
+  updatedAt: string;
 }
